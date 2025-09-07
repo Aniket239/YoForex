@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
     StyleSheet,
     Text,
@@ -7,7 +7,6 @@ import {
     TextInputProps,
     Image,
     TouchableOpacity,
-    Platform,
     ImageProps,
 } from 'react-native';
 import { useTheme } from '../hooks/ThemeContext';
@@ -55,7 +54,6 @@ const InputField: React.FC<InputFieldProps> = ({
         setPasswordHidden(prev => !prev);
     };
 
-    console.log(label,passwordHidden);
     
     // useEffect(() => {
     //     // Only set initial state when the component is first mounted
@@ -117,6 +115,9 @@ const InputField: React.FC<InputFieldProps> = ({
             tintColor: themeStyles.placeholder,
         },
     });
+
+    console.log(label,passwordHidden);
+
 
     return (
         <View style={styles.container}>

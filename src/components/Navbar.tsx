@@ -124,11 +124,11 @@ const Navbar = ({
             flexDirection: 'row',
             alignItems: 'center',
             gap: responsiveWidth(1),
-            borderRadius: 50,
+            borderRadius: 7,
             borderColor: themeStyle.border,
             borderWidth: 1,
-            paddingHorizontal: responsiveWidth(3),
-            paddingVertical: responsiveWidth(1.5),
+            paddingHorizontal: responsiveWidth(2),
+            paddingVertical: responsiveWidth(2),
         },
         themeText: {
             color: themeStyle.text,
@@ -140,10 +140,10 @@ const Navbar = ({
         },
         // no change to themeIcon style
         themeIcon: {
-            width: responsiveWidth(4.5),
-            height: responsiveWidth(4.5),
+            width: responsiveWidth(3.5),
+            height: responsiveWidth(3.5),
             resizeMode: 'contain',
-            tintColor: themeStyle.text,
+            tintColor: themeStyle.textSecondary,
         },
     });
 
@@ -162,9 +162,9 @@ const Navbar = ({
             <View style={styles.rightContainer}>
                 {themeToggle && (
                     <Pressable style={styles.themeButton} onPress={handleThemeToggle}>
-                        <Text allowFontScaling={false} style={styles.themeText}>
+                        {/* <Text allowFontScaling={false} style={styles.themeText}>
                             {theme}
-                        </Text>
+                        </Text> */}
                         {/* 4. Use Animated.Image and apply the rotation */}
                         <Animated.Image
                             style={[

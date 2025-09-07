@@ -59,6 +59,11 @@ export const Toast = ({ message, options }: any) => {
             justifyContent: 'center',
             alignItems: 'center',
         },
+        logo:{
+            color: DarkTheme.text,
+            fontSize: FontSize.mediumText,
+            fontWeight: '900',
+        },
         toastIcon: {
             width: responsiveWidth(5),
             height: responsiveWidth(5),
@@ -87,6 +92,7 @@ export const Toast = ({ message, options }: any) => {
             <View style={styles.dataContainer}>
                 <View style={styles.toastIconContainer}>
                     {/* <Image style={styles.toastIcon} source={require('../assets/images/logo-dark.png')} /> */}
+                    <Text allowFontScaling={false} style={styles.logo}>YF</Text>
                 </View>
                 <Text allowFontScaling={false} style={styles.toastText}>{message}</Text>
             </View>

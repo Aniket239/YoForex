@@ -1,6 +1,6 @@
 /* eslint-disable react-native/no-inline-styles */
 /* eslint-disable react-hooks/exhaustive-deps */
-import { Animated, Easing, Image, KeyboardAvoidingView, LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Animated, Easing, Image, KeyboardAvoidingView, LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import React, { useEffect, useRef, useState } from 'react'
 import { useTheme } from '../hooks/ThemeContext'
 import { CommonTheme, DarkTheme, LightTheme } from '../styles/Theme'
@@ -11,9 +11,20 @@ import InputField from '../components/InputField'
 import OrContainer from '../components/OrContainer'
 import CustomButton from '../components/CustomButton'
 import { checkEmail } from '../helpers/checkEmail'
-import { signupController } from '../controllers/AuthController'
+import { useNavigation } from '@react-navigation/native'
+import { loginOtpController, signupController, verifyEmailLoginController } from '../controllers/AuthController'
+import RNSecureStorage, { ACCESSIBLE } from 'rn-secure-storage'
+import { useToast } from '../hooks/ToastContext'
+import { login } from '../redux/slices/authSlice'
+import { useDispatch } from 'react-redux'
+import PasswordStrength from '../components/PasswordStrength'
+import { checkPasswordStrength } from '../helpers/checkPasswordStrength'
 
 const LoginSignup = () => {
+    const [passwordHidden, setPasswordHidden] = useState(true);
+    const [signupLoading, setSignupLoading] = useState(false);
+    const [loginLoading, setLoginLoading] = useState(false);
+    const [phoneLoginLoading, setPhoneLoginLoading] = useState(false);
     const [selectedSource, setSelectedSource] = useState<'SIGNUP' | 'LOGIN'>('SIGNUP');
     const [fullName, setFullName] = useState('')
     const [email, setEmail] = useState('')
@@ -23,9 +34,13 @@ const LoginSignup = () => {
     const [emailError, setEmailError] = useState('');
     const [phoneError, setPhoneError] = useState('');
     const [passwordError, setPasswordError] = useState('');
+    const [passwordStrengthValues, setPasswordStrengthValues] = useState({});
+    const { showToast } = useToast();
     const { theme, toggleTheme } = useTheme();
     const themeStyles = theme === 'dark' ? DarkTheme : LightTheme;
     const insets = useSafeAreaInsets();
+    const navigation = useNavigation<any>();
+    const dispatch = useDispatch();
 
     const translateX = useRef(new Animated.Value(0)).current
     const [tabWidth, setTabWidth] = useState(0)
@@ -42,23 +57,20 @@ const LoginSignup = () => {
         setEmailError('');
         setFullNameError('');
         setPhoneError('');
-    }, [tabWidth, selectedSource]); // <-- add selectedSource
+    }, [tabWidth, selectedSource]);
 
     const onToggleLayout = (e: LayoutChangeEvent) => {
         const totalWidth = e.nativeEvent.layout.width
         setTabWidth((totalWidth / 2) - responsiveWidth(1.5))
     }
-    // 1. Create an Animated.Value (0 = light, 1 = dark)
     const rotation = useRef(new Animated.Value(theme === 'light' ? 0 : 1))
         .current;
 
-    // 2. Interpolate to degrees
     const rotateInterpolate = rotation.interpolate({
         inputRange: [0, 1],
         outputRange: ['0deg', '360deg'],
     });
 
-    // 3. Handler to both toggle theme and animate
     const handleThemeToggle = () => {
         const toValue = theme === 'light' ? 1 : 0;
         Animated.timing(rotation, {
@@ -68,18 +80,15 @@ const LoginSignup = () => {
             useNativeDriver: true,
         }).start(() => {
             toggleTheme(theme === 'light' ? 'dark' : 'light');
-            // swap the theme only after animation (optional)
         });
     };
 
-    // put this inside your component, before the return
     const handleInputChange = (
         text: string,
         setter: React.Dispatch<React.SetStateAction<string>>,
         fieldName: 'fullName' | 'email' | 'phone' | 'password'
     ) => {
 
-        // optional: you can handle side effects or validations here
         switch (fieldName) {
             case 'email':
                 console.log('Email updated:', text.trim());
@@ -95,6 +104,9 @@ const LoginSignup = () => {
                 console.log('Password length:', text.length);
                 setPasswordError('');
                 setter(text);
+                const passwordStrength = checkPasswordStrength(text);
+                console.log('=================== pass strength', passwordStrength);
+                setPasswordStrengthValues(passwordStrength);
                 break;
             case 'fullName':
                 console.log('Full Name:', text);
@@ -117,19 +129,25 @@ const LoginSignup = () => {
         }
 
         if (!checkEmail(email)) {
-            setEmailError('Valid email is required');
+            setEmailError('Please provide a valid email address');
             isValid = false;
         }
 
         if (selectedSource === 'SIGNUP') {
+            const allValid = Object.values(passwordStrengthValues).every(value => value === true);
+
             if (!password || password.length < 8) {
                 setPasswordError('Password must be at least 8 characters');
+                isValid = false;
+            }
+            else if (!allValid) {
+                setPasswordError('Password must meet all criterias');
                 isValid = false;
             }
         }
 
         if (selectedSource === 'SIGNUP') {
-            if(!phone) {
+            if (!phone) {
                 setPhoneError('Phone number is required');
                 isValid = false
             }
@@ -137,7 +155,7 @@ const LoginSignup = () => {
                 setPhoneError('Please provide a valid phone number with country code');
                 isValid = false;
             }
-            else if(!/^\+[0-9]{10,15}$/.test(phone)) {
+            else if (!/^\+[0-9]{10,15}$/.test(phone)) {
                 setPhoneError('Country code is required');
                 isValid = false;
             }
@@ -147,35 +165,90 @@ const LoginSignup = () => {
         return isValid;
     };
 
-    const signup = async() => {
+    const signup = async () => {
+        setSignupLoading(true);
         if (validateForm()) {
             console.log('Signup success:', { fullName, email, phone, password });
-            const signupResponse = await signupController(fullName, email, phone, password );
-            console.log(signupResponse);
+            sendOTP();
+        }
+        else {
+            setSignupLoading(false);
         }
     };
 
-    const emailLogin = () => {
+    const emailLogin = async () => {
+        setLoginLoading(true);
         if (validateForm()) {
-            console.log('Email login success:', { email, password });
+            const loginResponse = await verifyEmailLoginController(email, password);
+            console.log(loginResponse);
+            if (loginResponse?.status === 200 || loginResponse?.status === 201) {
+                RNSecureStorage.setItem("token", loginResponse?.data?.access_token, { accessible: ACCESSIBLE.WHEN_UNLOCKED }).then((res) => {
+                    console.log(res);
+                }).catch((err) => {
+                    console.log(err);
+                });
+                showToast('Welcome to YoForex AI');
+                dispatch(login());
+            }
+            else {
+                showToast(loginResponse?.data?.detail?.error);
+                setLoginLoading(false);
+            }
+        }
+        else {
+            setLoginLoading(false);
         }
     };
 
     const phoneLogin = () => {
-        if (/^\+?[0-9]{10,15}$/.test(phone)) {
-            setPhoneError('');
-            console.log('Phone login success:', { phone });
-        } else {
-            setPhoneError('Valid phone number is required');
+        setPhoneLoginLoading(true);
+        if (!phone) {
+            setPhoneError('Phone number is required');
+            setPhoneLoginLoading(false);
+        }
+        else if (phone.length < 13) {
+            setPhoneError('Please provide a valid phone number with country code');
+            setPhoneLoginLoading(false);
+        }
+        else if (!/^\+[0-9]{10,15}$/.test(phone)) {
+            setPhoneError('Country code is required');
+            setPhoneLoginLoading(false);
+        }
+        else {
+            sendOTP();
         }
     };
+
+    const sendOTP = async () => {
+        if (selectedSource === 'SIGNUP') {
+            const signupResponse = await signupController(fullName, email, phone, password);
+            console.log(signupResponse);
+            if (signupResponse?.status === 201 || signupResponse?.status === 200) {
+                navigation.navigate('OTP', { fullName, email, phone, password, source: selectedSource });
+            }
+            else {
+                showToast(signupResponse?.data?.detail?.error);
+            }
+        }
+        else {
+            const signupResponse = await loginOtpController(phone);
+            console.log(signupResponse);
+            if (signupResponse?.status === 201 || signupResponse?.status === 200) {
+                navigation.navigate('OTP', { phone, source: selectedSource });
+            }
+            else {
+                showToast(signupResponse?.data?.detail?.error);
+            }
+        }
+        setSignupLoading(false);
+        setLoginLoading(false);
+        setPhoneLoginLoading(false);
+    }
 
     const styles = StyleSheet.create({
         container: {
             flex: 1,
             backgroundColor: themeStyles.background,
-            paddingTop: insets.top + responsiveHeight(1),
-            paddingHorizontal: responsiveWidth(3),
         },
         title: {
             fontSize: FontSize.largeHeading,
@@ -288,6 +361,56 @@ const LoginSignup = () => {
         tabTextActive: {
             color: DarkTheme.text,
         },
+        inputContainer: {
+            marginVertical: responsiveHeight(1),
+        },
+        labelContainer: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            // marginTop: responsiveHeight(0.7),
+            marginBottom: responsiveHeight(0.7),
+            gap: responsiveWidth(2),
+        },
+        label: {
+            color: themeStyles.text,
+            fontSize: FontSize.subHeading,
+            fontWeight: '900',
+        },
+        input: {
+            borderColor: themeStyles.input,
+            borderRadius: 12,
+            paddingHorizontal: responsiveWidth(4),
+            paddingTop: responsiveHeight(0.6),
+            paddingBottom: responsiveHeight(0.6),
+            fontWeight: '900',
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            backgroundColor: themeStyles.input,
+        },
+        inputIcon: {
+            width: responsiveWidth(4),
+            height: responsiveWidth(4),
+            objectFit: 'contain',
+            tintColor: themeStyles.placeholder
+        },
+        inputField: {
+            width: '81%',
+            fontSize: FontSize.inputFields,
+            color: themeStyles.text,
+        },
+        passwordShowHideButton: {
+            // width: responsiveWidth(6),
+            // height: responsiveWidth(6),
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        passwordShowHideIcon: {
+            width: responsiveWidth(4),
+            height: responsiveWidth(4),
+            objectFit: 'contain',
+            tintColor: themeStyles.placeholder,
+        },
         bottomContainers: {
             flexDirection: 'row',
             justifyContent: 'space-between',
@@ -317,8 +440,11 @@ const LoginSignup = () => {
         <>
             {/* <Navbar title='LoginSignup' /> */}
             <View style={styles.container}>
-                <KeyboardAvoidingView behavior='padding' style={{ flex: 1 }} >
-                    <ScrollView showsVerticalScrollIndicator={false}>
+                <KeyboardAvoidingView behavior='padding' style={{ flex: 1 }} keyboardVerticalOffset={-responsiveHeight(2)}>
+                    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{
+                        paddingVertical: insets.top + responsiveHeight(1),
+                        paddingHorizontal: responsiveWidth(3),
+                    }}>
                         <View>
                             <Pressable style={styles.themeButton} onPress={handleThemeToggle}>
                                 {/* <Text allowFontScaling={false} style={styles.themeText}>
@@ -400,20 +526,45 @@ const LoginSignup = () => {
                             </View>
                             {selectedSource === 'SIGNUP' ?
                                 <View>
-                                    <InputField label={'Full Name'} placeholder='Enter your full name' value={fullName} onChange={(text: string) => { handleInputChange(text, setFullName, 'fullName') }} error={!!fullNameError} errorMessage={fullNameError} inputIcon={require('../assets/images/user.png')} />
+                                    <InputField label={'Full Name'} placeholder='Enter your full name' value={fullName} onChange={(text: string) => { handleInputChange(text, setFullName, 'fullName') }} error={!!fullNameError} errorMessage={fullNameError} inputIcon={require('../assets/images/user.png')} keyboardType='default' />
                                     <InputField label={'Email Address'} placeholder='Enter your email' value={email} onChange={(text: string) => { handleInputChange(text, setEmail, 'email') }} error={!!emailError} errorMessage={emailError} inputIcon={require('../assets/images/email.png')} keyboardType='email-address' />
                                     <InputField label={'WhatsApp Number'} placeholder='E.g +91 1234567890' value={phone} onChange={(text: string) => { handleInputChange(text, setPhone, 'phone') }} error={!!phoneError} errorMessage={phoneError} inputIcon={require('../assets/images/phone.png')} labelIcon={require('../assets/images/whatsapp.png')} keyboardType='phone-pad' maxLength={13} />
-                                    <InputField label={'Password'} placeholder= 'Create a strong password' value={password} onChange={(text: string) => { handleInputChange(text, setPassword, 'password') }} error={!!passwordError} errorMessage={passwordError} inputIcon={require('../assets/images/password.png')} secureTextEntry />
-                                    <CustomButton title={'Create Account'} onPress={() => { signup() }} icon={require('../assets/images/back.png')} />
+                                    <InputField label={'Password'} placeholder='Create a strong password' value={password} onChange={(text: string) => { handleInputChange(text, setPassword, 'password') }} error={!!passwordError} errorMessage={passwordError} inputIcon={require('../assets/images/password.png')} secureTextEntry />
+                                    {password?.length > 0 &&
+                                        <PasswordStrength passwordStrengthValues={passwordStrengthValues} />
+                                    }
+                                    <CustomButton title={'Create Account'} onPress={() => { signup() }} icon={require('../assets/images/back.png')} loading={signupLoading} />
                                 </View>
                                 :
                                 <View>
                                     <InputField label={'Email Address'} placeholder='Enter your email' value={email} onChange={(text: string) => { handleInputChange(text, setEmail, 'email') }} error={!!emailError} errorMessage={emailError} inputIcon={require('../assets/images/email.png')} keyboardType='email-address' />
-                                    <InputField label={'Password'} placeholder= 'Enter your password' value={password} onChange={(text: string) => { handleInputChange(text, setPassword, 'password') }} error={!!passwordError} errorMessage={passwordError} inputIcon={require('../assets/images/password.png')} secureTextEntry />
-                                    <CustomButton title={'Login with email'} onPress={() => { emailLogin() }} icon={require('../assets/images/back.png')} />
+                                    {/* <InputField label={'Password'} placeholder='Enter your password' value={password} onChange={(text: string) => { handleInputChange(text, setPassword, 'password') }} error={!!passwordError} errorMessage={passwordError} inputIcon={require('../assets/images/password.png')} secureTextEntry /> */}
+                                    <View style={styles.inputContainer}>
+                                        <View style={styles.labelContainer}>
+                                            <Text allowFontScaling={false} style={styles.label}>Password</Text>
+                                        </View>
+                                        <View style={styles.input}>
+                                            <Image style={styles.inputIcon} source={require('../assets/images/password.png')} />
+                                            <TextInput
+                                                allowFontScaling={false}
+                                                value={password}
+                                                style={styles.inputField}
+                                                onChangeText={(text: string) => { handleInputChange(text, setPassword, 'password') }}
+                                                placeholder={'Enter your password'}
+                                                placeholderTextColor={themeStyles.placeholder}
+                                                secureTextEntry={passwordHidden}
+                                                keyboardType={'default'}
+                                            />
+                                            <TouchableOpacity style={styles.passwordShowHideButton} onPress={() => setPasswordHidden(prev => !prev)}>
+                                                <Image style={styles.passwordShowHideIcon} source={passwordHidden ? require('../assets/images/passwordHide.png') : require('../assets/images/passwordShow.png')} />
+                                            </TouchableOpacity>
+                                        </View>
+                                        {passwordError && <Text allowFontScaling={false} style={{ color: CommonTheme.error, marginTop: responsiveHeight(0.5) }}>{passwordError}</Text>}
+                                    </View>
+                                    <CustomButton title={'Login with email'} onPress={() => { emailLogin() }} icon={require('../assets/images/back.png')} loading={loginLoading} />
                                     <OrContainer />
                                     <InputField label={'WhatsApp Number'} placeholder='E.g +91 1234567890' value={phone} onChange={(text: string) => { handleInputChange(text, setPhone, 'phone') }} error={!!phoneError} errorMessage={phoneError} inputIcon={require('../assets/images/phone.png')} labelIcon={require('../assets/images/whatsapp.png')} keyboardType='phone-pad' maxLength={13} />
-                                    <CustomButton title={'Login with OTP'} onPress={() => { phoneLogin() }} icon={require('../assets/images/otp.png')} buttonType='secondary' iconRoatation={0} />
+                                    <CustomButton title={'Login with OTP'} onPress={() => { phoneLogin() }} icon={require('../assets/images/otp.png')} buttonType='secondary' iconRoatation={0} loading={phoneLoginLoading} />
                                 </View>
                             }
                         </View>

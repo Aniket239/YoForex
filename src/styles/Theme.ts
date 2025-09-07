@@ -30,7 +30,7 @@ export const LightTheme = {
     ripple: 'rgba(128, 128, 128, 0.5)',
     bottomNavbar: 'rgba(255,255,255,0.65)',
     divider: '#F5F5F5',
-    border: '#D9D9D9',
+    border: '#bbb7b7ff',
     success: '#00ac70ff', 
     successBackground: 'rgba(52, 168, 83, 0.3)',
     error: '#d60000ff', 

@@ -57,7 +57,7 @@ const CustomButton: React.FC<Props> = ({
             backgroundColor: disabled ? themeStyles.input : buttonType === 'primary' ? CommonTheme.primary : themeStyles.background,
             gap: responsiveWidth(2),
         },
-        arrow:{
+        arrow: {
             width: responsiveHeight(2),
             height: responsiveHeight(2),
             tintColor: buttonType === 'primary' ? DarkTheme.text : themeStyles.text,
@@ -71,7 +71,7 @@ const CustomButton: React.FC<Props> = ({
     });
 
     return (
-        <View style={{marginTop: responsiveHeight(1.5)}}>
+        <View style={{ marginTop: responsiveHeight(1.5) }}>
             <TouchableOpacity
                 style={[
                     styles.button,
@@ -82,14 +82,18 @@ const CustomButton: React.FC<Props> = ({
                 disabled={disabled || loading}
                 accessibilityRole="button"
             >
-                <Image style={styles.arrow} source={icon}/>
                 <View >
                     {loading ? (
-                        <ActivityIndicator color={DarkTheme.text} size={'large'} />
+                        <ActivityIndicator color={DarkTheme.text} size={'small'} />
                     ) : (
-                        <Text allowFontScaling={false} style={[styles.text]}>
-                            {title}
-                        </Text>
+                        < View style ={{flexDirection:'row', alignItems:'center', gap: responsiveWidth(3)}}>
+                            {icon &&
+                                <Image style={styles.arrow} source={icon} />
+                            }
+                            <Text allowFontScaling={false} style={[styles.text]}>
+                                {title}
+                            </Text>
+                        </View>
                     )}
                 </View>
             </TouchableOpacity>
